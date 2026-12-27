@@ -34,7 +34,7 @@ opkg install luci-app-statistics luci-i18n-statistics-de \
             collectd-mod-exec collectd-mod-ping
 
 # 2. the app
-opkg install ./luci-app-lte-stick_1.0.0-r1_all.ipk
+opkg install ./luci-app-lte-stick_1.0.1-r1_all.ipk
 
 # 3. configure
 # LuCI → Services → LTE Stick → Configuration: set password, URL, ping target
@@ -63,7 +63,7 @@ The package has no compiled part; a ready `.ipk` can be built without the
 OpenWrt buildroot:
 
 ```sh
-./build-ipk.sh        # writes out/luci-app-lte-stick_1.0.0-r1_all.ipk
+./build-ipk.sh        # writes out/luci-app-lte-stick_1.0.1-r1_all.ipk
 ```
 
 Alternatively build through the OpenWrt SDK / GL.iNet SDK with the
