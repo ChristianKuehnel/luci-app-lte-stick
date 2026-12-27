@@ -9,11 +9,15 @@
 #     LEVEL (./postinst, ...) — not in a CONTROL/ directory
 #
 # Usage: ./build-ipk.sh [output-dir]
+#
+# Version: taken from the environment (PKG_VERSION / PKG_RELEASE) so the
+# release workflow can drive it from the git tag; falls back to the values
+# below for plain local builds. Keep in sync with the Makefile.
 set -e
 
 PKG_NAME="luci-app-lte-stick"
-PKG_VERSION="1.0.1"
-PKG_RELEASE="1"
+PKG_VERSION="${PKG_VERSION:-1.0.1}"
+PKG_RELEASE="${PKG_RELEASE:-1}"
 OUT_DIR="${1:-out}"
 
 HERE=$(cd "$(dirname "$0")" && pwd)

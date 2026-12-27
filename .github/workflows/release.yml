@@ -1,0 +1,169 @@
+name: release
+
+# Publishes the signed opkg feed to GitHub Pages and attaches the package
+# to a GitHub Release. Triggered by version tags (v*) or manually.
+#
+#   git tag v1.0.2 && git push --tags      # -> test -> feed + release
+#
+# One-time repository setup (signing key, Pages) is documented in
+# docs/opkg-feed.md.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+# contents: write  -> create the GitHub Release
+# pages/write + id-token: write -> deploy to GitHub Pages
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+# Never run two publish jobs in parallel (they share the Pages site).
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  # Resolve the version once: tag pushes use the tag (v1.0.2 -> 1.0.2);
+  # manual runs use the most recent tag reachable from the checked-out ref.
+  context:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.ver.outputs.version }}
+      is_tag: ${{ steps.ver.outputs.is_tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: ver
+        run: |
+          set -eu
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            v="${GITHUB_REF_NAME#v}"
+            is_tag=true
+          else
+            v="$(git describe --tags --abbrev=0 2>/dev/null | sed 's/^v//')"
+            is_tag=false
+          fi
+          [ -n "$v" ] || { echo "::error::cannot determine a version (no tag found)"; exit 1; }
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          echo "is_tag=$is_tag" >> "$GITHUB_OUTPUT"
+          echo "publishing version $v (tag: $is_tag)"
+
+  # Gate: the exact version that gets published must pass the full
+  # SDK build + container install/uninstall test first.
+  test:
+    needs: context
+    uses: ./.github/workflows/test-package.yml
+    with:
+      pkg_version: ${{ needs.context.outputs.version }}
+
+  publish:
+    needs: [context, test]
+    runs-on: ubuntu-22.04
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download tested artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: luci-app-lte-stick-packages
+          path: artifacts
+
+      - name: Collect feed packages
+        env:
+          VERSION: ${{ needs.context.outputs.version }}
+        run: |
+          set -eu
+          mkdir -p dist
+          # The tested install artifact is artifacts/*.ipk (built by
+          # build-ipk.sh); artifacts/sdk/ holds the SDK validation build,
+          # which is NOT published.
+          cp artifacts/*.ipk dist/
+          ls dist/
+          # the artifact must carry the version we resolved above
+          ls dist/ | grep -q -- "$VERSION" \
+            || { echo "::error::artifact filename does not contain version $VERSION"; exit 1; }
+
+      - name: Build usign (not packaged for Ubuntu)
+        run: |
+          set -eu
+          git clone --depth 1 https://git.openwrt.org/project/usign.git /tmp/usign-src
+          # usign is self-contained C (no libubox needed without USE_LIBUBOX)
+          gcc -O2 -std=gnu99 -o /tmp/usign \
+            /tmp/usign-src/{main,edsign,ed25519,f25519,fprime,sha512,base64}.c
+          /tmp/usign 2>&1 | head -n 2 || true
+
+      - name: Build index, sign, assemble feed
+        env:
+          SIGNING_KEY_B64: ${{ secrets.OPKG_SIGNING_KEY_B64 }}
+        run: |
+          set -eu
+          PUB=keys/feed-signing.pub
+          [ -f "$PUB" ] || {
+            echo "::error::$PUB missing - generate the keypair once and commit the PUBLIC key (see docs/opkg-feed.md)"
+            exit 1; }
+          [ -n "${SIGNING_KEY_B64:-}" ] || {
+            echo "::error::repository secret OPKG_SIGNING_KEY_B64 is not set (see docs/opkg-feed.md)"
+            exit 1; }
+
+          umask 077
+          printf '%s\n' "$SIGNING_KEY_B64" | base64 -d > /tmp/feed-signing.sec
+
+          # Packages index + gzip (opkg downloads Packages.gz for src/gz feeds)
+          sh scripts/make-feed-index.sh dist dist
+
+          # Signature is over the UNCOMPRESSED Packages content: opkg-key
+          # verify on the router runs "zcat Packages.gz | usign -V ... -m -"
+          /tmp/usign -S -m dist/Packages -s /tmp/feed-signing.sec
+
+          # Public key for users; opkg-key add installs it as /etc/opkg/keys/<fingerprint>
+          cp "$PUB" dist/release.key
+          keyid="$(/tmp/usign -F -p "$PUB")"
+          echo "feed signing key id: $keyid"
+
+          # Self-check: verify exactly the way the router's opkg-key does,
+          # with the key installed under its fingerprint name. This also
+          # proves the committed public key matches the secret.
+          mkdir -p /tmp/keydir
+          cp "$PUB" "/tmp/keydir/$keyid"
+          ( cd dist && zcat Packages.gz | /tmp/usign -V -P /tmp/keydir -q -x Packages.sig -m - ) \
+            || { echo "::error::signature self-check failed"; exit 1; }
+          echo "signature self-check passed"
+
+          ls -la dist/
+
+      - name: Publish payload as deploy artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          name: github-pages
+          path: dist
+
+      - name: Deploy feed to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
+        with:
+          artifact-name: github-pages
+
+      - name: Create / update GitHub Release (tag pushes only)
+        if: needs.context.outputs.is_tag == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          tag="$GITHUB_REF_NAME"
+          assets="dist/"*.ipk dist/Packages dist/Packages.gz dist/Packages.sig dist/release.key
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "release $tag already exists - uploading assets (clobber)"
+            # shellcheck disable=SC2086
+            gh release upload "$tag" $assets --clobber
+          else
+            # shellcheck disable=SC2086
+            gh release create "$tag" $assets \
+              --title "$tag" \
+              --generate-notes
+          fi

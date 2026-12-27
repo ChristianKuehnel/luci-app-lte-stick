@@ -2,9 +2,16 @@ name: package-build-test
 
 # Full pipeline: OpenWrt 21.02 SDK build check + package build +
 # real install/uninstall test in an openwrt/rootfs Docker container.
+# Also callable from the release workflow (workflow_call).
 on:
   push:
   pull_request:
+  workflow_call:
+    inputs:
+      pkg_version:
+        description: 'PKG_VERSION to build (empty = Makefile/build-ipk.sh default)'
+        required: false
+        type: string
 
 jobs:
   build-and-install-test:
@@ -24,6 +31,9 @@ jobs:
             openwrt-sdk-21.02-
 
       - name: Run build + install test pipeline
+        env:
+          # empty input -> build-ipk.sh/Makefile fall back to their defaults
+          PKG_VERSION: ${{ inputs.pkg_version }}
         run: bash tests/test_install.sh
 
       - name: Upload package artifacts

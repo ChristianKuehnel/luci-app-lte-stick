@@ -22,6 +22,11 @@ set -euo pipefail
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 PKG_NAME=luci-app-lte-stick
+# The release workflow may pass an empty PKG_VERSION/PKG_RELEASE (unset
+# workflow_call input); treat empty as unset so build-ipk.sh and the
+# Makefile "?=" defaults apply instead of building a versionless package.
+[ -n "${PKG_VERSION:-}" ] || unset PKG_VERSION
+[ -n "${PKG_RELEASE:-}" ] || unset PKG_RELEASE
 OPENWRT_RELEASE=${OPENWRT_RELEASE:-21.02.7}
 OPENWRT_SERIES=${OPENWRT_RELEASE%.*}          # 21.02
 CACHE_DIR=${CACHE_DIR:-"$HOME/.cache/$PKG_NAME"}
@@ -204,6 +209,25 @@ log "build install artifact via build-ipk.sh"
 sh "$ROOT/build-ipk.sh" "$OUT_DIR"
 IPK=$(ls "$OUT_DIR"/*.ipk 2>/dev/null | head -n1)
 [ -n "$IPK" ] || die "build-ipk.sh produced no .ipk in $OUT_DIR"
+
+# --------------------------------------------------------------------------
+log "build opkg feed index (Packages / Packages.gz) + structural check"
+sh "$ROOT/scripts/make-feed-index.sh" "$OUT_DIR" "$OUT_DIR"
+# Every stanza must point at a real file with matching size/sha256 - this
+# catches index bugs before the container test (and before publishing).
+awk -v dir="$OUT_DIR" '
+	/^Filename: / { fn = $2 }
+	/^Size: /     { sz = $2 }
+	/^SHA256: /   { sha = $2
+		cmd = "sha256sum \"" dir "/" fn "\" 2>/dev/null | cut -d\" \" -f1"
+		cmd | getline got; close(cmd)
+		if (got != sha) { printf "FATAL: %s: sha256 mismatch (index %s, file %s)\n", fn, sha, got > "/dev/stderr"; exit 1 }
+		cmd = "wc -c < \"" dir "/" fn "\" | tr -d \" \""
+		cmd | getline gotsz; close(cmd)
+		if (gotsz != sz) { printf "FATAL: %s: size mismatch (index %s, file %s)\n", fn, sz, gotsz > "/dev/stderr"; exit 1 }
+		print "index entry ok: " fn
+	 }
+' "$OUT_DIR/Packages" || die "feed index structural check failed"
 
 # --------------------------------------------------------------------------
 if [ "$SKIP_DOCKER" != 1 ]; then

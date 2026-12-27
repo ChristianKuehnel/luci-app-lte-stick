@@ -254,6 +254,59 @@ elif [ "$PM" = apk ]; then
 	apk del "$PKG_NAME" || fail "apk del failed"
 fi
 
+echo "== opkg feed install test (local httpd + custom feed) =="
+# Serve the package directory over HTTP, point opkg at it as a custom
+# feed and install the package BY NAME - this proves the generated
+# Packages index parses and name resolution works, i.e. exactly the
+# mechanism the published GitHub Pages feed uses.
+# The minimal rootfs may lack the httpd applet -> warn + skip (the
+# host-side structural check in test_install.sh still covers the index).
+have_httpd() {
+	command -v httpd >/dev/null 2>&1 && return 0
+	busybox --list 2>/dev/null | grep -qx httpd && return 0
+	busybox 2>/dev/null | tr ',' '\n' | grep -qw httpd && return 0
+	return 1
+}
+if [ "$PM" = opkg ] && [ -f "$PKG_DIR/Packages.gz" ]; then
+	if have_httpd; then
+		FEED_PORT=8099
+		if command -v httpd >/dev/null 2>&1; then
+			httpd -p "$FEED_PORT" -h "$PKG_DIR" -f &
+		else
+			busybox httpd -p "$FEED_PORT" -h "$PKG_DIR" -f &
+		fi
+		HTTPD_PID=$!
+		# give the server a moment (busybox sleep may only take integers)
+		sleep 2 2>/dev/null || sleep 1
+		# isolate our feed: dependencies are already installed from the
+		# phases above, so move the official feeds aside for this test
+		mv /etc/opkg/distfeeds.conf /etc/opkg/distfeeds.conf.feedtest 2>/dev/null
+		printf 'src/gz %s-feed http://127.0.0.1:%s\n' "$PKG_NAME" "$FEED_PORT" \
+			> /etc/opkg/customfeeds.conf
+		if opkg update; then
+			ok "opkg update against local feed (Packages.gz served by busybox httpd)"
+			if opkg install "$PKG_NAME"; then
+				ok "opkg install $PKG_NAME by name (resolved via feed index)"
+				check_file /usr/lib/lua/luci/controller/lte_stick.lua
+				check_file /usr/libexec/lte-stick-exec
+				opkg remove "$PKG_NAME" >/dev/null 2>&1 \
+					&& ok "feed-installed package removed again" \
+					|| warn "could not remove feed-installed package"
+			else
+				fail "opkg install by name from local feed failed"
+			fi
+		else
+			fail "opkg update against local feed failed"
+		fi
+		mv /etc/opkg/distfeeds.conf.feedtest /etc/opkg/distfeeds.conf 2>/dev/null
+		kill "$HTTPD_PID" 2>/dev/null
+	else
+		warn "no httpd applet in this rootfs - feed install test skipped"
+	fi
+else
+	warn "feed install test skipped (opkg missing Packages.gz in $PKG_DIR?)"
+fi
+
 echo
 if [ $FAIL -eq 0 ]; then
 	if [ $WARN -eq 0 ]; then
