@@ -18,6 +18,10 @@ serves the UI over HTTP (and HTTPS).
 A handful of commands (`imei`, `wa_inner_version`, …) are readable
 without authentication.
 
+Note: when requesting a comma-separated list of commands you **must**
+add `multi_data=1`, otherwise the device silently returns empty values
+for every field.
+
 ## The two quirks that break naive clients
 
 ### 1. Nonce gating via request headers

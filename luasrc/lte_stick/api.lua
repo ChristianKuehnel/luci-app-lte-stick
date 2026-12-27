@@ -71,7 +71,9 @@ local function md5(s)
 end
 
 local function get_json(base, cmd)
-	local body = curl(base, "/goform/goform_get_cmd_process?cmd=" .. cmd)
+	-- multi_data=1 is REQUIRED for comma-separated cmd lists, otherwise
+	-- the device returns empty values for every field
+	local body = curl(base, "/goform/goform_get_cmd_process?cmd=" .. cmd .. "&multi_data=1")
 	if not body then return nil end
 	return jsonc.parse(body)
 end
