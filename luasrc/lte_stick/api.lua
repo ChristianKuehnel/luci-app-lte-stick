@@ -78,10 +78,38 @@ end
 
 local M = {}
 
+-- Detect the stick URL: probe candidate gateways for the goform API via
+-- the login-free "imei" command. On a router the stick usually is the
+-- default route; the common stick address is added as fallback.
+function M.detect_url()
+	local cands = {}
+	local out = run("ip -4 route show default 2>/dev/null")
+	if out then
+		for gw in out:gmatch("via (%d+%.%d+%.%d+%.%d+)") do
+			table.insert(cands, "http://" .. gw)
+		end
+	end
+	table.insert(cands, "http://192.168.200.1")
+	for _, u in ipairs(cands) do
+		local body = curl(u, "/goform/goform_get_cmd_process?cmd=imei")
+		if body and body:find('"imei"') then
+			return u
+		end
+	end
+	return nil
+end
+
 -- Fetch the status fields the firmware actually reports.
+-- `base` may be "auto" (or nil) to auto-detect the stick URL.
 -- Returns: ok (bool), data (table), err (string or nil)
 function M.status(base, password)
-	base = (base or "http://192.168.200.1"):gsub("/+$", "")
+	if not base or base == "" or base == "auto" then
+		base = M.detect_url()
+		if not base then
+			return false, nil, "no ZTE stick found (auto-detection failed)"
+		end
+	end
+	base = base:gsub("/+$", "")
 	local data = {}
 
 	-- 1) LD nonce (requires XHR headers, see curl())

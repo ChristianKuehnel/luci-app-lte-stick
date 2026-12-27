@@ -16,18 +16,46 @@
 # exits 0 when the stick is unreachable, so collectd simply misses the
 # interval instead of failing.
 
+# Environment overrides take precedence over UCI. Handy for debugging
+# (and for tests); do not set LTE_STICK_PASSWORD in shared environments.
 CONF_ENABLED=$(uci -q get lte-stick.cfg.enabled 2>/dev/null)
 [ "$CONF_ENABLED" = "0" ] && exit 0
 
-URL=$(uci -q get lte-stick.cfg.url 2>/dev/null)
-[ -n "$URL" ] || URL="http://192.168.200.1"
-PW=$(uci -q get lte-stick.cfg.password 2>/dev/null)
-PING_TARGET=$(uci -q get lte-stick.cfg.ping_target 2>/dev/null)
+URL="${LTE_STICK_URL:-$(uci -q get lte-stick.cfg.url 2>/dev/null)}"
+PW="${LTE_STICK_PASSWORD:-$(uci -q get lte-stick.cfg.password 2>/dev/null)}"
+PING_TARGET="${LTE_STICK_PING_TARGET:-$(uci -q get lte-stick.cfg.ping_target 2>/dev/null)}"
 [ -n "$PING_TARGET" ] || PING_TARGET="8.8.8.8"
 [ -n "$PW" ] || exit 0
 
-B="$URL"
 UA="Mozilla/5.0"
+
+# Detect the stick URL: probe candidate gateways for the goform API via
+# the login-free "imei" command. Candidates: all default-route gateways
+# (on a router the stick usually IS the default route) plus the common
+# stick default address.
+detect_url() {
+	cands=""
+	for gw in $(ip -4 route show default 2>/dev/null |
+		sed -n 's/.*via \([0-9.]*\).*/\1/p'); do
+		cands="$cands http://$gw"
+	done
+	cands="$cands http://192.168.200.1"
+	for u in $cands; do
+		body=$(curl -s -m 3 "$u/goform/goform_get_cmd_process?cmd=imei" 2>/dev/null)
+		case "$body" in
+			*'"imei"'*) printf '%s' "$u"; return 0 ;;
+		esac
+	done
+	return 1
+}
+
+# url may be "auto" (or empty) -> detect
+case "$URL" in
+	""|auto)
+		URL=$(detect_url) || exit 0
+		;;
+esac
+B="$URL"
 
 stick_get() {
 	curl -s -m 6 \
@@ -74,9 +102,9 @@ OUT=''
 P=$(ping -c 4 -W 2 "$PING_TARGET" 2>&1)
 LOSS=$(printf '%s' "$P" | sed -n 's/.* \([0-9.]*%\) packet loss.*/\1/p' | tr -d '%')
 AVG=$(printf '%s' "$P" | sed -n 's|.*min/avg/max.*= *[0-9.]*/\([0-9.]*\)/.*|\1|p')
-[ -n "$AVG" ]  && OUT="$OUT\"gauge/lte-stick-ping-avg-ms\": $AVG,"
-[ -n "$LOSS" ] && OUT="$OUT\"gauge/lte-stick-ping-loss-percent\": $LOSS,"
+[ -n "$AVG" ]  && OUT="$OUT \"gauge/lte-stick-ping-avg-ms\": $AVG,"
+[ -n "$LOSS" ] && OUT="$OUT \"gauge/lte-stick-ping-loss-percent\": $LOSS,"
 
 OUT=${OUT%,}
-[ -n "$OUT" ] && printf '{"%s}\n' "$OUT"
+[ -n "$OUT" ] && printf '{%s}\n' "$OUT"
 exit 0

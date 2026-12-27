@@ -22,7 +22,7 @@ function data()
 	end
 
 	local api = require "luci.lte_stick.api"
-	local ok, status, err = api.status(s.url or "http://192.168.200.1", s.password or "")
+	local ok, status, err = api.status(s.url or "auto", s.password or "")
 
 	local out = { ts = os.time() }
 	if ok then

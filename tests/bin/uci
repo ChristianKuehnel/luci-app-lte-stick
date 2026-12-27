@@ -1,0 +1,4 @@
+#!/bin/sh
+# uci stub for tests: always succeeds, returns nothing
+# (so the script falls back to env overrides / defaults).
+exit 0

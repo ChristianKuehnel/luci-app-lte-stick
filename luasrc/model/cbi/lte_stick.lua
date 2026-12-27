@@ -24,8 +24,9 @@ sec:option(Flag, "enabled", translate("Enable"),
 sec.enabled.default = 1
 
 sec:option(Value, "url", translate("Stick URL"),
-	translate("Base URL of the stick web interface."))
-sec.url.default = "http://192.168.200.1"
+	translate("Base URL of the stick web interface, or 'auto' to probe " ..
+	"the default-route gateways for a ZTE stick."))
+sec.url.default = "auto"
 sec.url.rmempty = false
 
 sec:option(Value, "password", translate("Web UI password"),

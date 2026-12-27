@@ -1,0 +1,5 @@
+#!/bin/sh
+# ip stub for tests: reports a single default route via TEST-NET address.
+# With http_proxy set, probes to this "gateway" are routed to the mock
+# stick server, which makes auto-detection testable end-to-end.
+echo "default via 192.0.2.1 dev eth0"
