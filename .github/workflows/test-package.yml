@@ -1,0 +1,35 @@
+name: package-build-test
+
+# Full pipeline: OpenWrt 21.02 SDK build check + package build +
+# real install/uninstall test in an openwrt/rootfs Docker container.
+on:
+  push:
+  pull_request:
+
+jobs:
+  build-and-install-test:
+    # ubuntu-22.04: the 21.02 SDK ships prebuilt gcc-8.4/musl host tools;
+    # 22.04 is the safest base image for that toolchain generation.
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache OpenWrt SDK (tarball, feeds, staging)
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/luci-app-lte-stick
+          key: openwrt-sdk-21.02.7-x86-64-v1
+          restore-keys: |
+            openwrt-sdk-21.02-
+
+      - name: Run build + install test pipeline
+        run: bash tests/test_install.sh
+
+      - name: Upload package artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: luci-app-lte-stick-packages
+          path: out-test/
+          if-no-files-found: warn

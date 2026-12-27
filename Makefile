@@ -12,6 +12,7 @@ PKG_BUILD_DIR:=$(BUILD_DIR)/$(PKG_NAME)
 include $(INCLUDE_DIR)/package.mk
 
 define Package/$(PKG_NAME)
+  PKGARCH:=all
   SECTION:= luci
   CATEGORY:= LuCI
   TITLE:= ZTE LTE/USB stick status monitor (RSRP, PPP status)

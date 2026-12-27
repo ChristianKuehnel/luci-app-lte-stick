@@ -33,6 +33,8 @@ Section: luci
 Priority: optional
 Maintainer: Christian Kühnel <christian.kuehnel@gmail.com>
 License: GPL-3.0-or-later
+Conffiles:
+ /etc/config/lte-stick $(md5sum "$HERE/root/etc/config/lte-stick" | sed 's/ .*//')
 Description: ZTE LTE/USB stick status monitor (RSRP, PPP status)
  LuCI app that shows the cellular status of a ZTE USB LTE stick
  (ZTE "goform" web API): LTE registration, RSRP signal quality,
@@ -61,6 +63,9 @@ for d in controller model view lte_stick; do
 	[ -d "$DATA/$d" ] && mv "$DATA/$d" "$DATA/usr/lib/lua/luci/"
 done
 cp -a "$HERE/root/." "$DATA/"
+# normalize data file modes (the repo carries 0664; official builds ship
+# 0644) - must run before the executable/conffile chmods below
+find "$DATA" -type f -exec chmod 0644 {} +
 chmod 0755 "$DATA/usr/libexec/lte-stick-exec"
 chmod 0755 "$DATA/etc/uci-defaults/99-lte-stick" 2>/dev/null || true
 chmod 0600 "$DATA/etc/config/lte-stick"
