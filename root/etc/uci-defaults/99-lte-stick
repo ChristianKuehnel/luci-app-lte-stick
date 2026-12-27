@@ -1,0 +1,5 @@
+#!/bin/sh
+# First-boot setup for luci-app-lte-stick
+chmod 600 /etc/config/lte-stick 2>/dev/null
+rm -f /tmp/luci-indexcache /tmp/luci-*cache* 2>/dev/null
+exit 0

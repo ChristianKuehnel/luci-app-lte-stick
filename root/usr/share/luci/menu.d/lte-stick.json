@@ -1,0 +1,34 @@
+{
+	"admin/services/lte_stick": {
+		"title": "LTE Stick",
+		"order": 65,
+		"action": {
+			"type": "firstchild"
+		}
+	},
+	"admin/services/lte_stick/status": {
+		"title": "Status",
+		"order": 10,
+		"action": {
+			"type": "view",
+			"path": "lte_stick/status"
+		}
+	},
+	"admin/services/lte_stick/config": {
+		"title": "Configuration",
+		"order": 20,
+		"action": {
+			"type": "cbi",
+			"path": "lte-stick"
+		}
+	},
+	"admin/services/lte_stick/data": {
+		"title": "Data",
+		"order": 30,
+		"hidden": true,
+		"action": {
+			"type": "action",
+			"path": "lte_stick/data"
+		}
+	}
+}

@@ -1,0 +1,5 @@
+config lte_stick 'cfg'
+	option enabled '1'
+	option url 'http://192.168.200.1'
+	option ping_target '8.8.8.8'
+	# option password ''   # set via LuCI -> Services -> LTE Stick -> Configuration

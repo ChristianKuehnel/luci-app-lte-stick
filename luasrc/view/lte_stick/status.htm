@@ -1,0 +1,105 @@
+<%+header%>
+
+<h2 name="content"><%:ZTE LTE Stick%></h2>
+
+<style>
+	.lte-stick-grid { display: flex; flex-wrap: wrap; gap: 12px; }
+	.lte-stick-card {
+		border: 1px solid #ddd; border-radius: 6px; padding: 12px 16px;
+		min-width: 180px; background: #fff;
+	}
+	.lte-stick-card h3 { margin: 0 0 6px 0; font-size: 13px; color: #888;
+		text-transform: uppercase; }
+	.lte-stick-value { font-size: 24px; font-weight: bold; }
+	.lte-stick-signal-good    { color: #3c763d; }
+	.lte-stick-signal-ok      { color: #8a6d3b; }
+	.lte-stick-signal-weak    { color: #d9534f; }
+	.lte-stick-signal-critical{ color: #a94442; }
+	.lte-stick-error { color: #a94442; }
+	.lte-stick-meta { color: #999; font-size: 12px; margin-top: 12px; }
+</style>
+
+<div class="lte-stick-grid" id="lte-stick-cards">
+	<div class="lte-stick-card"><h3><%:Loading…%></h3>
+		<div class="lte-stick-value" id="v-loading">…</div></div>
+</div>
+
+<div class="lte-stick-meta">
+	<%:Auto-refresh every 10 s. Login attempts are rate limited by the stick (5 tries / 5 min lockout) - do not reload faster than this.%>
+</div>
+
+<script type="text/javascript">
+	var LTE_DATA_URL = "<%=dispatch("admin")%>/services/lte_stick/data";
+
+	function lteSignalClass(rsrp) {
+		if (rsrp === null || rsrp === undefined) return "";
+		if (rsrp >= -85)  return "lte-stick-signal-good";
+		if (rsrp >= -95)  return "lte-stick-signal-ok";
+		if (rsrp >= -105) return "lte-stick-signal-weak";
+		return "lte-stick-signal-critical";
+	}
+
+	function lteSignalLabel(rsrp) {
+		if (rsrp === null || rsrp === undefined) return "?";
+		if (rsrp >= -85)  return "<%:good%>";
+		if (rsrp >= -95)  return "<%:fair%>";
+		if (rsrp >= -105) return "<%:weak%>";
+		return "<%:critical%>";
+	}
+
+	function lteEsc(s) {
+		return String(s === null || s === undefined ? "" : s)
+			.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+	}
+
+	function lteRender(d) {
+		var el = document.getElementById("lte-stick-cards");
+		var html = "";
+
+		if (d.error && !d.stick) {
+			html = '<div class="lte-stick-card"><h3><%:Error%></h3>' +
+				'<div class="lte-stick-error">' + lteEsc(d.error) + '</div></div>';
+			el.innerHTML = html;
+			return;
+		}
+
+		var s = d.stick || {};
+		html += '<div class="lte-stick-card"><h3><%:Network%></h3>' +
+			'<div class="lte-stick-value">' + lteEsc(s.network_type || "?") + '</div></div>';
+
+		var rsrp = (s.rsrp === undefined || s.rsrp === null) ? null : s.rsrp;
+		html += '<div class="lte-stick-card"><h3><%:RSRP%></h3>' +
+			'<div class="lte-stick-value ' + lteSignalClass(rsrp) + '">' +
+			(rsrp === null ? "?" : rsrp + " dBm") + '</div>' +
+			'<div>' + lteSignalLabel(rsrp) + '</div></div>';
+
+		html += '<div class="lte-stick-card"><h3><%:WAN%></h3>' +
+			'<div class="lte-stick-value">' + lteEsc(s.ppp_status || "?") + '</div></div>';
+
+		if (d.ping) {
+			html += '<div class="lte-stick-card"><h3><%:Ping%></h3>' +
+				'<div class="lte-stick-value">' + (d.ping.avg !== null && d.ping.avg !== undefined ? d.ping.avg : "?") + " ms</div>" +
+				'<div><%:loss%>: ' + (d.ping.loss !== null && d.ping.loss !== undefined ? d.ping.loss : "?") + " %</div></div>";
+		}
+
+		el.innerHTML = html;
+	}
+
+	function ltePoll() {
+		var xhr = new XMLHttpRequest();
+		xhr.open("GET", LTE_DATA_URL + "?_=" + Date.now(), true);
+		xhr.setRequestHeader("X-Requested-With", "XMLHttpRequest");
+		xhr.onreadystatechange = function () {
+			if (xhr.readyState === 4 && xhr.status === 200) {
+				try { lteRender(JSON.parse(xhr.responseText)); }
+				catch (e) { /* keep last good render */ }
+			}
+		};
+		xhr.send();
+	}
+
+	ltePoll();
+	setInterval(ltePoll, 10000);
+</script>
+
+<%+footer%>

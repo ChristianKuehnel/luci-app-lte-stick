@@ -1,0 +1,82 @@
+#!/bin/sh
+# collectd exec plugin script for luci-app-lte-stick.
+#
+# Enable in /etc/collectd.conf:
+#   LoadPlugin exec
+#   <Plugin exec>
+#       Exec nogroup "/usr/libexec/lte-stick-exec"
+#   </Plugin>
+#
+# Emits JSON gauges consumed by the collectd exec plugin:
+#   gauge/lte-stick-rsrp-db        RSRP in dBm (negative, higher = better)
+#   gauge/lte-stick-ping-avg-ms
+#   gauge/lte-stick-ping-loss-percent
+#
+# Reads config from /etc/config/lte-stick via uci. Prints nothing and
+# exits 0 when the stick is unreachable, so collectd simply misses the
+# interval instead of failing.
+
+CONF_ENABLED=$(uci -q get lte-stick.cfg.enabled 2>/dev/null)
+[ "$CONF_ENABLED" = "0" ] && exit 0
+
+URL=$(uci -q get lte-stick.cfg.url 2>/dev/null)
+[ -n "$URL" ] || URL="http://192.168.200.1"
+PW=$(uci -q get lte-stick.cfg.password 2>/dev/null)
+PING_TARGET=$(uci -q get lte-stick.cfg.ping_target 2>/dev/null)
+[ -n "$PING_TARGET" ] || PING_TARGET="8.8.8.8"
+[ -n "$PW" ] || exit 0
+
+B="$URL"
+UA="Mozilla/5.0"
+
+stick_get() {
+	curl -s -m 6 \
+		-H "Accept: application/json, text/javascript, */*; q=0.01" \
+		-H "X-Requested-With: XMLHttpRequest" \
+		-H "Referer: $B/index.html" \
+		-A "$UA" \
+		"$B/goform/goform_get_cmd_process?cmd=$1"
+}
+
+stick_post() {
+	curl -s -m 6 \
+		-H "Accept: application/json, text/javascript, */*; q=0.01" \
+		-H "X-Requested-With: XMLHttpRequest" \
+		-H "Referer: $B/index.html" \
+		-A "$UA" \
+		--data "$1" \
+		"$B/goform/goform_set_cmd_process"
+}
+
+# 1) LD nonce (device only returns it for XHR-style requests)
+LD=$(stick_get LD | sed -n 's/.*"LD":"\([^"]*\)".*/\1/p')
+[ -n "$LD" ] || exit 0
+
+# 2) password hash: SHA256_UPPER(SHA256_UPPER(pw) + LD)
+P1=$(printf '%s' "$PW" | sha256sum | cut -d' ' -f1 | tr 'a-f' 'A-F')
+P2=$(printf '%s' "${P1}${LD}" | sha256sum | cut -d' ' -f1 | tr 'a-f' 'A-F')
+
+# 3) login
+R=$(stick_post "isTest=false&goformId=LOGIN&password=$P2")
+case "$R" in
+	*'"result":"0"'*|*'"result":"4"'*) ;;
+	*) exit 0 ;;
+esac
+
+# 4) status values
+STATUS=$(stick_get "network_type,lte_rsrp,ppp_status&multi_data=1")
+RSRP=$(printf '%s' "$STATUS" | sed -n 's/.*"lte_rsrp":"\(-\?[0-9]*\)".*/\1/p')
+
+OUT=''
+[ -n "$RSRP" ] && OUT="$OUT\"gauge/lte-stick-rsrp-db\": $RSRP,"
+
+# 5) end-to-end ping
+P=$(ping -c 4 -W 2 "$PING_TARGET" 2>&1)
+LOSS=$(printf '%s' "$P" | sed -n 's/.* \([0-9.]*%\) packet loss.*/\1/p' | tr -d '%')
+AVG=$(printf '%s' "$P" | sed -n 's|.*min/avg/max.*= *[0-9.]*/\([0-9.]*\)/.*|\1|p')
+[ -n "$AVG" ]  && OUT="$OUT\"gauge/lte-stick-ping-avg-ms\": $AVG,"
+[ -n "$LOSS" ] && OUT="$OUT\"gauge/lte-stick-ping-loss-percent\": $LOSS,"
+
+OUT=${OUT%,}
+[ -n "$OUT" ] && printf '{"%s}\n' "$OUT"
+exit 0
