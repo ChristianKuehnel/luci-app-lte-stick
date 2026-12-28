@@ -1,14 +1,5 @@
 -- CBI configuration for luci-app-lte-stick
 
-local uci = require "luci.model.uci".cursor()
-local http = require "luci.http"
-
-local s = uci:get_first("lte-stick", "lte_stick") or {}
-if not s then
-	uci:set("lte-stick", "cfg", "lte_stick")
-	s = uci:get_all("lte-stick", "cfg")
-end
-
 local m, sec = Map("lte-stick", translate("ZTE LTE Stick"),
 	translate("Status and monitoring of a ZTE USB LTE stick via its web API. " ..
 	"The password is stored in plain text in /etc/config (like PPP secrets) " ..

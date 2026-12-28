@@ -174,7 +174,9 @@ if [ -n "$CONF_PW" ]; then
 	# 2) Lua API path (same data, different code path)
 	API_OUT=$($LUA -e '
 		local uci = require "luci.model.uci".cursor()
-		local s = uci:get_first("lte-stick", "lte_stick") or {}
+		local s
+		uci:foreach("lte-stick", "lte_stick", function(sec) s = sec; return false end)
+		s = s or {}
 		local api = require "luci.lte_stick.api"
 		local okk, d, e = api.status(s.url or "auto", s.password or "")
 		if okk and d then

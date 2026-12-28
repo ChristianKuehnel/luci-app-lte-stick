@@ -14,7 +14,15 @@ function data()
 	local jsonc = require "luci.jsonc"
 	local uci   = require "luci.model.uci".cursor()
 
-	local s = uci:get_first("lte-stick", "lte_stick") or {}
+	-- NOTE: uci:get_first(config, type) returns the section NAME (string)
+	-- when no option is given, not the section table - read the first
+	-- section of the type explicitly instead.
+	local s
+	uci:foreach("lte-stick", "lte_stick", function(sec)
+		s = sec
+		return false
+	end)
+	s = s or {}
 	if s.enabled == "0" then
 		http.prepare_content("application/json")
 		http.write_json({ error = "disabled" })
