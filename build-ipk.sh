@@ -16,7 +16,7 @@
 set -e
 
 PKG_NAME="luci-app-lte-stick"
-PKG_VERSION="${PKG_VERSION:-1.0.1}"
+PKG_VERSION="${PKG_VERSION:-1.0.3}"
 PKG_RELEASE="${PKG_RELEASE:-1}"
 OUT_DIR="${1:-out}"
 

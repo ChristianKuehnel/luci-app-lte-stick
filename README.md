@@ -61,7 +61,7 @@ device with opkg. Details, including maintainer setup of the signing key:
 
 ```sh
 # download the .ipk from the releases page, then:
-opkg install ./luci-app-lte-stick_1.0.1-r1_all.ipk
+opkg install ./luci-app-lte-stick_1.0.3-r1_all.ipk
 ```
 
 On GL.iNet routers (e.g. GL-MT3000) the official vendor feed already
@@ -92,7 +92,7 @@ The package has no compiled part; a ready `.ipk` can be built without the
 OpenWrt buildroot:
 
 ```sh
-./build-ipk.sh        # writes out/luci-app-lte-stick_1.0.1-r1_all.ipk
+./build-ipk.sh        # writes out/luci-app-lte-stick_1.0.3-r1_all.ipk
 ```
 
 Alternatively build through the OpenWrt SDK / GL.iNet SDK with the

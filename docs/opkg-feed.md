@@ -98,7 +98,7 @@ needed.
 ### 5. Release
 
 ```sh
-git tag v1.0.2 && git push --tags
+git tag v1.0.3 && git push --tags
 ```
 
 The workflow then: tests the tagged version (SDK + container install
@@ -129,6 +129,6 @@ never a silent accept).
   publishing, which also proves the committed public key matches the
   secret.
 - **Version source:** `PKG_VERSION` comes from the tag
-  (`v1.0.2` → `1.0.2`) and is passed through to `build-ipk.sh` and the
+  (`v1.0.3` → `1.0.3`) and is passed through to `build-ipk.sh` and the
   buildroot `Makefile` (both accept env overrides, defaults kept for
   plain local builds).

@@ -4,7 +4,7 @@
 # Prerequisite: the package is installed on the device (the container
 # pipeline tests how to install it; here you scp the .ipk over and
 # "opkg install" it once):
-#   scp out/luci-app-lte-stick_1.0.1-r1_all.ipk root@<router>:/tmp/
+#   scp out/luci-app-lte-stick_1.0.3-r1_all.ipk root@<router>:/tmp/
 #   ssh root@<router> 'opkg install /tmp/luci-app-lte-stick_*.ipk'
 #
 # Usage (from the host):
