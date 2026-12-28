@@ -156,14 +156,15 @@ jobs:
         run: |
           set -eu
           tag="$GITHUB_REF_NAME"
-          assets="dist/"*.ipk dist/Packages dist/Packages.gz dist/Packages.sig dist/release.key
+          # Bash ARRAY on purpose: a plain "assets=... *.ipk ..." assignment
+          # is parsed as env-prefix + command as soon as the glob expands to
+          # a single word (-> tries to EXECUTE dist/Packages, exit 126).
+          assets=(dist/*.ipk dist/Packages dist/Packages.gz dist/Packages.sig dist/release.key)
           if gh release view "$tag" >/dev/null 2>&1; then
             echo "release $tag already exists - uploading assets (clobber)"
-            # shellcheck disable=SC2086
-            gh release upload "$tag" $assets --clobber
+            gh release upload "$tag" "${assets[@]}" --clobber
           else
-            # shellcheck disable=SC2086
-            gh release create "$tag" $assets \
+            gh release create "$tag" "${assets[@]}" \
               --title "$tag" \
               --generate-notes
           fi
