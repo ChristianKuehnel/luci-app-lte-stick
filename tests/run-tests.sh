@@ -53,7 +53,24 @@ start_mock() { # scenario; result port in MOCK_PORT_USED
 	done
 }
 
-GAUGES_OK='{"gauge/lte-stick-rsrp-db": -101, "gauge/lte-stick-ping-avg-ms": 71.3, "gauge/lte-stick-ping-loss-percent": 0}'
+# COLLECTD_HOSTNAME is set by the collectd exec plugin at runtime; pin
+# it here so the emitted identifiers are deterministic. (Unset, the
+# script falls back to `hostname`, which varies between environments.)
+export COLLECTD_HOSTNAME=mockhost
+
+# Expected gauges: mock stick reports lte_rsrp=-101 (fixtures/status.json),
+# the ping stub reports avg 71.3 ms / 0% loss (tests/bin/ping).
+GAUGES_OK='PUTVAL "mockhost/lte-stick/lte_rsrp_dbm" N:-101
+PUTVAL "mockhost/lte-stick/lte_ping_avg_ms" N:71.3
+PUTVAL "mockhost/lte-stick/lte_ping_loss_pct" N:0'
+
+# count output lines that are NOT a well-formed PUTVAL gauge
+# (identifier grammar: host/plugin[-instance]/type[-instance],
+# values per collectd-exec(5))
+count_bad_putval() {
+	printf '%s\n' "$1" | grep -vcE \
+		'^PUTVAL "[^/]+/lte-stick/lte_[a-z0-9_]+" N:-?[0-9]+(\.[0-9]+)?$'
+}
 
 echo "== case 1: happy path (explicit URL) =="
 start_mock ok; P=$MOCK_PORT_USED
@@ -62,6 +79,7 @@ OUT=$(LTE_STICK_URL="http://127.0.0.1:$P" LTE_STICK_PASSWORD="$PASS" \
 RC=$?
 assert_eq "exit code 0" "0" "$RC"
 assert_eq "emits gauges (hash chain verified by mock)" "$GAUGES_OK" "$OUT"
+assert_eq "identifier grammar (all lines valid PUTVAL)" "0" "$(count_bad_putval "$OUT")"
 
 echo "== case 2: wrong password (hash chain mismatch -> silent) =="
 start_mock ok; P=$MOCK_PORT_USED

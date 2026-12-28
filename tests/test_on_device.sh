@@ -148,14 +148,19 @@ fi
 
 echo "== C. live stick test =="
 if [ -n "$CONF_PW" ]; then
-	# 1) collectd exec script: JSON gauges on stdout, exit 0
+	# 1) collectd exec script: PUTVAL lines on stdout, exit 0
 	OUT=$(/usr/libexec/lte-stick-exec 2>&1)
 	RC=$?
 	[ $RC -eq 0 ] && ok "lte-stick-exec exit 0" || fail "lte-stick-exec exit $RC: $OUT"
 	if [ -n "$OUT" ]; then
-		printf '%s\n' "$OUT" | grep -q '^{' \
-			&& ok "lte-stick-exec emitted JSON" || fail "lte-stick-exec output is not JSON: $OUT"
-		RSRP_EXEC=$(printf '%s' "$OUT" | sed -n 's/.*"gauge\/lte-stick-rsrp-db": \(-[0-9][0-9]*\).*/\1/p')
+		# identifier grammar: host/plugin[-instance]/type[-instance] -
+		# every output line must be a well-formed PUTVAL gauge
+		NBAD=$(printf '%s\n' "$OUT" | grep -vcE \
+			'^PUTVAL "[^/]+/lte-stick/lte_[a-z0-9_]+" N:-?[0-9]+(\.[0-9]+)?$')
+		[ "$NBAD" = "0" ] \
+			&& ok "lte-stick-exec emits well-formed PUTVAL lines" \
+			|| fail "lte-stick-exec output not all PUTVAL: $OUT"
+		RSRP_EXEC=$(printf '%s' "$OUT" | sed -n 's/.*lte-stick\/lte_rsrp_dbm" N:\(-[0-9][0-9]*\).*/\1/p')
 		if [ -n "$RSRP_EXEC" ]; then
 			# LTE RSRP is negative dBm; sane field range is roughly -140..-44
 			[ "$RSRP_EXEC" -ge -140 ] && [ "$RSRP_EXEC" -le -40 ] \
@@ -164,9 +169,9 @@ if [ -n "$CONF_PW" ]; then
 		else
 			warn "no rsrp gauge in output (stick not in LTE mode?): $OUT"
 		fi
-		printf '%s\n' "$OUT" | grep -q 'gauge/lte-stick-ping-avg-ms' \
+		printf '%s\n' "$OUT" | grep -q 'lte-stick/lte_ping_avg_ms' \
 			&& ok "ping gauge present" \
-			|| warn "no ping gauge in output: $OUT"
+			|| warn "no ping gauge in output (stick not in LTE mode, or ping not permitted?): $OUT"
 	else
 		fail "lte-stick-exec silent (stick unreachable or login failed)"
 	fi

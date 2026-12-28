@@ -4,13 +4,16 @@
 # Enable in /etc/collectd.conf:
 #   LoadPlugin exec
 #   <Plugin exec>
-#       Exec nogroup "/usr/libexec/lte-stick-exec"
+#       Exec nobody:nogroup "/usr/libexec/lte-stick-exec"
 #   </Plugin>
+# (the exec plugin refuses to run programs as root)
 #
-# Emits JSON gauges consumed by the collectd exec plugin:
-#   gauge/lte-stick-rsrp-db        RSRP in dBm (negative, higher = better)
-#   gauge/lte-stick-ping-avg-ms
-#   gauge/lte-stick-ping-loss-percent
+# Emits collectd PUTVAL commands under "lte-stick":
+#   lte_rsrp_dbm       RSRP in dBm (negative, higher = better)
+#   lte_ping_avg_ms    average RTT of the end-to-end ping (ms)
+#   lte_ping_loss_pct  packet loss of that ping (percent)
+# The three types must exist in the collectd TypesDB; see
+# docs/collectd-integration.md for the types.db snippet.
 #
 # Reads config from /etc/config/lte-stick via uci. Prints nothing and
 # exits 0 when the stick is unreachable, so collectd simply misses the
@@ -95,16 +98,19 @@ esac
 STATUS=$(stick_get "network_type,lte_rsrp,ppp_status&multi_data=1")
 RSRP=$(printf '%s' "$STATUS" | sed -n 's/.*"lte_rsrp":"\(-\?[0-9]*\)".*/\1/p')
 
-OUT=''
-[ -n "$RSRP" ] && OUT="$OUT\"gauge/lte-stick-rsrp-db\": $RSRP,"
-
 # 5) end-to-end ping
 P=$(ping -c 4 -W 2 "$PING_TARGET" 2>&1)
 LOSS=$(printf '%s' "$P" | sed -n 's/.* \([0-9.]*%\) packet loss.*/\1/p' | tr -d '%')
 AVG=$(printf '%s' "$P" | sed -n 's|.*min/avg/max.*= *[0-9.]*/\([0-9.]*\)/.*|\1|p')
-[ -n "$AVG" ]  && OUT="$OUT \"gauge/lte-stick-ping-avg-ms\": $AVG,"
-[ -n "$LOSS" ] && OUT="$OUT \"gauge/lte-stick-ping-loss-percent\": $LOSS,"
 
-OUT=${OUT%,}
-[ -n "$OUT" ] && printf '{%s}\n' "$OUT"
+# 6) emit PUTVAL commands. The exec plugin only parses PUTVAL/PUTNOTIF
+#    lines; JSON output is rejected ("Unable to parse command"). The
+#    identifier format is host/plugin[-instance]/type[-instance] -
+#    slashes separate the parts, hyphens attach instances.
+HOST="${COLLECTD_HOSTNAME:-$(hostname 2>/dev/null)}"
+[ -n "$HOST" ] || HOST="router"
+emit() { printf 'PUTVAL "%s/lte-stick/%s" N:%s\n' "$HOST" "$1" "$2"; }
+[ -n "$RSRP" ] && emit lte_rsrp_dbm "$RSRP"
+[ -n "$AVG" ]  && emit lte_ping_avg_ms "$AVG"
+[ -n "$LOSS" ] && emit lte_ping_loss_pct "$LOSS"
 exit 0

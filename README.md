@@ -21,8 +21,8 @@ values can be graphed with [`luci-app-statistics`][stats].
 - **Configuration page**: stick URL, web UI password (stored in UCI,
   file mode `0600`), ping target.
 - **collectd integration**: `/usr/libexec/lte-stick-exec` emits
-  `gauge/lte-stick-rsrp-db`, `gauge/lte-stick-ping-avg-ms` and
-  `gauge/lte-stick-ping-loss-percent` for the collectd exec plugin.
+  `PUTVAL` gauges (`lte_rsrp_dbm`, `lte_ping_avg_ms`,
+  `lte_ping_loss_pct`) for the collectd exec plugin.
 - **Zero compiled code**: pure Lua + shell, `Architecture: all`.
 
 ## Installation
@@ -69,17 +69,22 @@ contains the `collectd*` and `luci-app-statistics` packages.
 
 ## Usage with collectd
 
-Add to `/etc/collectd.conf`:
+The exec script emits `PUTVAL` commands (three gauges that must exist
+in the collectd TypesDB — see
+[`docs/collectd-integration.md`](docs/collectd-integration.md) for the
+types.db snippet and the step-by-step setup, including the GL.iNet /
+luci-app-statistics UCI variant). On a hand-written `/etc/collectd.conf`:
 
 ```
 LoadPlugin exec
 <Plugin exec>
-    Exec nogroup "/usr/libexec/lte-stick-exec"
+    Exec nobody:nogroup "/usr/libexec/lte-stick-exec"
 </Plugin>
 ```
 
-Then enable the *collectd exec* plugin in LuCI → Statistics → Setup and
-look at *Collectd exec* in the graphs.
+(The exec plugin refuses to run programs as root.) The values appear
+under *Collectd exec* in the LuCI statistics graphs after the first
+interval.
 
 ## Building
 
